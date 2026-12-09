@@ -24,6 +24,9 @@ static const Block blocks[] = {
 	{"\004BRI \001",	"/home/ms/.local/bin/brightness",				0,		14},
 	{"",	"case ${BUTTON:-} in 3) notify-send 'Power' \"$(/home/ms/.local/bin/energy facts | tr -d '\\001-\\010')\" ;; esac; /home/ms/.local/bin/energy bar",	5,	18},
 	{"",	"case ${BUTTON:-} in 1) /home/ms/.local/bin/weather --ack ;; 4) /home/ms/.local/bin/weather --turn 1 ;; 5) /home/ms/.local/bin/weather --turn -1 ;; 3) notify-send 'Weather forecast' \"$(/home/ms/.local/bin/weather --facts)\" ;; esac; printf '%s  %s\\n' \"$(/home/ms/.local/bin/forecast3)\" \"$(/home/ms/.local/bin/weather)\"",	1,	15},
+	/* owner 09.12.2026: block FIN, an exception to the two-section rule (answer F3): income, costs and profit
+	   of the campsite's day with the 7-day forecast; right click shows the details */
+	{"\004FIN \001",	"/home/ms/.local/bin/fin",					60,		20},
 	/* owner 04.12.2026: third section QPU, an exception to the two-section rule (answer P1) */
 	{"\004QPU \001",	"/home/ms/.local/bin/qpu",					60,		19},
 	{"",	"LC_TIME=pl_PL.utf8 date '+%a %d.%m %H:%M:%S'",			1,		0},
