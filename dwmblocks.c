@@ -33,7 +33,7 @@ typedef struct {
 #ifndef __OpenBSD__
 void dummysighandler(int num);
 #endif
-void getcmds(int time);
+void getcmds(time_t last, time_t now);
 void getsigcmds(unsigned int signal);
 void setupsignals();
 void sighandler(int signum, siginfo_t *si, void *ucontext);
@@ -104,12 +104,19 @@ int getcmd(const Block *block, char *output)
 	return cut;
 }
 
-void getcmds(int time)
+/* a block refreshes when the clock crosses a multiple of its interval, so that blocks which change
+ * on those boundaries are never shown late; the first run (last < 0) refreshes every block */
+int due(unsigned int interval, time_t last, time_t now)
+{
+	return last < 0 || (interval && now / interval != last / interval);
+}
+
+void getcmds(time_t last, time_t now)
 {
 	const Block* current;
 	for (unsigned int i = 0; i < LENGTH(blocks); i++) {
 		current = blocks + i;
-		if ((current->interval != 0 && time % current->interval == 0) || time == -1)
+		if (due(current->interval, last, now))
 			getcmd(current,statusbar[i]);
 	}
 }
@@ -191,19 +198,19 @@ void statusloop()
 	struct timespec ts;
 
 	setupsignals();
-	int i = 0;
-	getcmds(-1);
+	time_t last = -1;
 	while (1) {
 		/* sighandler writes the same buffers, so keep it out of the rebuild */
 		sigprocmask(SIG_BLOCK, &rtmask, NULL);
-		getcmds(i++);
+		clock_gettime(CLOCK_REALTIME, &ts);
+		getcmds(last, ts.tv_sec);
+		last = ts.tv_sec;
 		writestatus();
 		sigprocmask(SIG_UNBLOCK, &rtmask, NULL);
 		if (!statusContinue)
 			break;
 		/* wake on the next full second, or the clock on the bar skips one every ~14 s
-		 * (1 s of sleep plus the work); a click must not cut the tick short either:
-		 * i is read as seconds by getcmds */
+		 * (1 s of sleep plus the work); a click must not cut the tick short either */
 		clock_gettime(CLOCK_REALTIME, &ts);
 		ts.tv_sec++;
 		ts.tv_nsec = 0;
@@ -217,7 +224,13 @@ int testblocks()
 {
 	struct timespec a, b;
 	double ms, sum = 0;
-	int cut, cuts = 0, bytes;
+	int cut, cuts = 0, bytes, fail = 0;
+	const struct { char *label; int got, want; } rule[] = {
+		{"interval 30, 29 -> 30 s: refresh", due(30, 29, 30), 1},
+		{"interval 30, 30 -> 31 s: no refresh", due(30, 30, 31), 0},
+		{"interval 30, 58 -> 61 s: refresh after a skipped boundary", due(30, 58, 61), 1},
+		{"interval 0, first run: refresh", due(0, -1, 61), 1},
+	};
 
 	unsetenv("BUTTON");
 	for (unsigned int i = 0; i < LENGTH(blocks); i++) {
@@ -238,9 +251,13 @@ int testblocks()
 	printf("%s time: %.0f ms, must be below %d\n", sum < TICKMS ? "OK  " : "FAIL", sum, TICKMS);
 	printf("%s lines cut: %d, must be 0\n", cuts ? "FAIL" : "OK  ", cuts);
 	printf("%s status: %d B, must be at most %d\n", bytes <= DWMSTATUS ? "OK  " : "FAIL", bytes, DWMSTATUS);
-	cut = sum >= TICKMS || cuts || bytes > DWMSTATUS;
-	puts(cut ? "FAIL" : "PASS");
-	return cut;
+	for (unsigned int i = 0; i < LENGTH(rule); i++) {
+		printf("%s %s\n", rule[i].got == rule[i].want ? "OK  " : "FAIL", rule[i].label);
+		fail |= rule[i].got != rule[i].want;
+	}
+	fail |= sum >= TICKMS || cuts || bytes > DWMSTATUS;
+	puts(fail ? "FAIL" : "PASS");
+	return fail;
 }
 
 #ifndef __OpenBSD__
