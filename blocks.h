@@ -3,7 +3,6 @@ static const Block blocks[] = {
 
 	/* --- shown only while the pointer sits on the status --- */
 	{"\004CLD \001",	"case ${BUTTON:-} in 1) notify-send 'Claude usage' \"$(/home/ms/.local/bin/cc-usage | tr -d '\\001-\\005')\" ;; esac; /home/ms/.local/bin/cc-usage",	30,	9},
-	{"\004CDX \001",	"case ${BUTTON:-} in 1) notify-send 'Codex usage' \"$(/home/ms/.local/bin/codex-usage | tr -d '\\001-\\005')\" ;; esac; /home/ms/.local/bin/codex-usage",	60,	10},
 	{"\004RAM \001",	"free -h | awk '/^Mem/ { print $3\"/\"$2 }' | sed s/i//g",	10,		0},
 	{"\004PNG\001",	"/home/ms/.local/bin/ping-artix",				2,		0},
 	{"\004DSK \001",	"df -h / | awk 'NR==2{print $3\"/\"$2}'",		300,		0},
@@ -22,7 +21,7 @@ static const Block blocks[] = {
 	 * mis-aimed wheel tick lands on the same block. CPU (signal 17, off while the fan is
 	 * hidden) steps the fan floor. Signals start at 9: bytes 6-8 are the forecast colours in dwm. */
 	{"\004BRI \001",	"/home/ms/.local/bin/brightness",				0,		14},
-	{"",	"case ${BUTTON:-} in 3) notify-send 'Power' \"$(/home/ms/.local/bin/energy facts | tr -d '\\001-\\010')\" ;; esac; /home/ms/.local/bin/energy bar",	5,	18},
+	{"",	"s=; case ${BUTTON:-} in 3) notify-send 'Power' \"$(/home/ms/.local/bin/energy facts | tr -d '\\001-\\010')\" ;; 4) s=1 ;; 5) s=-1 ;; esac; /home/ms/.local/bin/energy bar $s",	30,	18},
 	{"",	"case ${BUTTON:-} in 1) /home/ms/.local/bin/weather --ack ;; 4) /home/ms/.local/bin/weather --turn 1 ;; 5) /home/ms/.local/bin/weather --turn -1 ;; 3) notify-send 'Weather forecast' \"$(/home/ms/.local/bin/weather --facts)\" ;; esac; printf '%s  %s\\n' \"$(/home/ms/.local/bin/forecast3)\" \"$(/home/ms/.local/bin/weather)\"",	1,	15},
 	/* owner 09.12.2026: block FIN, an exception to the two-section rule (answer F3): income, costs and profit
 	   of the campsite's day with the 7-day forecast; right click shows the details */

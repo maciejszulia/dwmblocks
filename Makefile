@@ -22,6 +22,10 @@ dwmblocks: dwmblocks.c blocks.def.h blocks.h
 blocks.h:
 	cp blocks.def.h $@
 
+# runs every block once: slow blocks, cut lines and a status too long for dwm fail
+test: dwmblocks
+	./dwmblocks -t
+
 clean:
 	rm -f *.o *.gch dwmblocks
 
@@ -33,4 +37,4 @@ install: dwmblocks
 uninstall:
 	rm -f ${DESTDIR}${PREFIX}/bin/dwmblocks
 
-.PHONY: all options clean install uninstall
+.PHONY: all options test clean install uninstall

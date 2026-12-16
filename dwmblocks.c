@@ -16,9 +16,13 @@
 #define SIGMINUS		SIGRTMIN
 #endif
 #define LENGTH(X)               (sizeof(X) / sizeof (X[0]))
-#define CMDLENGTH		128
+#define CMDLENGTH		256
 #define MIN( a, b ) ( ( a < b) ? a : b )
 #define STATUSLENGTH (LENGTH(blocks) * CMDLENGTH + 1)
+/* limits checked by -t: the clock needs every block done within one second, and
+ * dwm keeps the status in stext[512] */
+#define TICKMS			1000
+#define DWMSTATUS		511
 
 typedef struct {
 	char* icon;
@@ -58,8 +62,8 @@ static int statusContinue = 1;
 static sigset_t rtmask;
 static int returnStatus = 0;
 
-//opens process *cmd and stores output in *output
-void getcmd(const Block *block, char *output)
+//opens process *cmd and stores output in *output; returns 1 if the line did not fit and was cut
+int getcmd(const Block *block, char *output)
 {
 	//make sure status is same until output is ready
 	char tempstatus[CMDLENGTH] = {0};
@@ -67,17 +71,20 @@ void getcmd(const Block *block, char *output)
 	//a block without a command is the bar split marker, not a process
 	if (!block->command) {
 		strcpy(output, "\037");
-		return;
+		return 0;
 	}
 	if (block->signal)
 		tempstatus[0] = block->signal;
 	strcpy(tempstatus+signalLen, block->icon);
 	FILE *cmdf = popen(block->command, "r");
 	if (!cmdf)
-		return;
+		return 0;
+	int c, cut = 0;
 	int i = signalLen + strlen(block->icon);
 	fgets(tempstatus+i, CMDLENGTH-i-delimLen-signalLen, cmdf);
 	i = strlen(tempstatus);
+	if (i && tempstatus[i-1] != '\n')
+		cut = (c = fgetc(cmdf)) != EOF && c != '\n';
 	//if block and command output are both not empty
 	if (i != signalLen) {
 		//only chop off newline if one is present at the end
@@ -94,6 +101,7 @@ void getcmd(const Block *block, char *output)
 		tempstatus[0] = '\0';
 	strcpy(output, tempstatus);
 	pclose(cmdf);
+	return cut;
 }
 
 void getcmds(int time)
@@ -142,7 +150,8 @@ int getstatus(char *str, char *last)
 	str[0] = '\0';
 	for (unsigned int i = 0; i < LENGTH(blocks); i++)
 		strcat(str, statusbar[i]);
-	str[strlen(str)-strlen(delim)] = '\0';
+	if (strlen(str) >= strlen(delim))//every block may be empty
+		str[strlen(str)-strlen(delim)] = '\0';
 	return strcmp(str, last);//0 if they are the same
 }
 
@@ -203,6 +212,37 @@ void statusloop()
 	}
 }
 
+/* -t: run every block once, without X and without a click, and print its time and bytes */
+int testblocks()
+{
+	struct timespec a, b;
+	double ms, sum = 0;
+	int cut, cuts = 0, bytes;
+
+	unsetenv("BUTTON");
+	for (unsigned int i = 0; i < LENGTH(blocks); i++) {
+		clock_gettime(CLOCK_MONOTONIC, &a);
+		cut = getcmd(blocks + i, statusbar[i]);
+		clock_gettime(CLOCK_MONOTONIC, &b);
+		ms = (b.tv_sec - a.tv_sec) * 1e3 + (b.tv_nsec - a.tv_nsec) / 1e6;
+		sum += ms;
+		cuts += cut;
+		printf("%5.0f ms %4zu B %s ", ms, strlen(statusbar[i]), cut ? "CUT" : "   ");
+		for (char *p = statusbar[i]; *p; p++)
+			if ((unsigned char)*p >= ' ')
+				putchar(*p);
+		putchar('\n');
+	}
+	getstatus(statusstr[0], statusstr[1]);
+	bytes = strlen(statusstr[0]);
+	printf("%s time: %.0f ms, must be below %d\n", sum < TICKMS ? "OK  " : "FAIL", sum, TICKMS);
+	printf("%s lines cut: %d, must be 0\n", cuts ? "FAIL" : "OK  ", cuts);
+	printf("%s status: %d B, must be at most %d\n", bytes <= DWMSTATUS ? "OK  " : "FAIL", bytes, DWMSTATUS);
+	cut = sum >= TICKMS || cuts || bytes > DWMSTATUS;
+	puts(cut ? "FAIL" : "PASS");
+	return cut;
+}
+
 #ifndef __OpenBSD__
 /* this signal handler should do nothing */
 void dummysighandler(int signum)
@@ -231,18 +271,24 @@ void termhandler(int signum)
 
 int main(int argc, char** argv)
 {
+	int test = 0;
+
 	for (int i = 0; i < argc; i++) {//Handle command line arguments
 		if (!strcmp("-d",argv[i]))
 			strncpy(delim, argv[++i], delimLen);
 		else if (!strcmp("-p",argv[i]))
 			writestatus = pstdout;
+		else if (!strcmp("-t",argv[i]))
+			test = 1;
 	}
+	delimLen = MIN(delimLen, strlen(delim));
+	delim[delimLen++] = '\0';
+	if (test)
+		return testblocks();
 #ifndef NO_X
 	if (!setupX())
 		return 1;
 #endif
-	delimLen = MIN(delimLen, strlen(delim));
-	delim[delimLen++] = '\0';
 	signal(SIGTERM, termhandler);
 	signal(SIGINT, termhandler);
 	statusloop();
